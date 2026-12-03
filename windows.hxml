@@ -1,5 +1,4 @@
 --class-path src
---dce full
 --cpp export
 --main Main
 -D HAXE_OUTPUT_FILE=Test

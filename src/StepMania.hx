@@ -48,8 +48,6 @@ class StepManiaNote {
 class StepMania {
 	public function new() {}
 
-	static var FAST_BPM_WARP:Float = 9999999;
-
 	public var TITLE:String = '';
 	public var SUBTITLE:String = '';
 	public var ARTIST:String = '';
@@ -86,95 +84,65 @@ class StepMania {
 		final regex = ~/(\/\/).+/;
 		var content:String = text.split("\n").map((line) -> return regex.replace(line, "").rtrim()).join('');
 
+		var rawNotes:Array<String> = [];
+		
+		// because Reflect.hasField() doesn't work for some reason
+		var fields = Reflect.fields(this);
+
 		for (line in content.split(';')) {
 			if (line.startsWith('//')) continue;
 
 			var key:String = line.substring(1, line.indexOf(':'));
-
 			var value:String = line.substring(key.length + 2, line.length);
 
 			switch key {
-				case 'TITLE':
-					TITLE = value;
+				default:
+					if (fields.contains(key)) {
+						Reflect.setField(this, key, value);
+					}
 
-				case 'SUBTITLE': 
-					SUBTITLE = value;
+				case 'SAMPLESTART': SAMPLESTART = Std.parseFloat(value);
+				case 'SAMPLELENGTH': SAMPLELENGTH = Std.parseFloat(value);
+				case 'SELECTABLE': SELECTABLE = value == 'YES';
+				case 'OFFSET': OFFSET = Std.parseFloat(value);
+				case 'BPMS', 'STOPS': parseTags(key, value);
+				case 'NOTES': rawNotes.push(value);
 
-				case 'ARTIST':
-					ARTIST = value;
-
-				case 'TITLETRANSLIT':
-					TITLETRANSLIT = value;
-
-				case 'SUBTITLETRANSLIT':
-					SUBTITLETRANSLIT = value;
-
-				case 'ARTISTTRANSLIT': 
-					ARTISTTRANSLIT = value;
-
-				case 'GENRE': 
-					GENRE = value;
-
-				case 'CREDIT': 
-					CREDIT = value;
-
-				case 'MUSIC': 
-					MUSIC = value;
-
-				case 'BANNER': 
-					BANNER = value;
-
-				case 'BACKGROUND': 
-					BACKGROUND = value;
-
-				case 'CDTITLE': 
-					CDTITLE = value;
-
-				case 'SAMPLESTART': 
-					SAMPLESTART = Std.parseFloat(value);
-
-				case 'SAMPLELENGTH': 
-					SAMPLELENGTH = Std.parseFloat(value);
-
-				case 'SELECTABLE': 
-					SELECTABLE = value == 'YES';
-
-				case 'OFFSET': 
-					OFFSET = Std.parseFloat(value);
-
-				case 'BPMS':
-					parseTags(key, value);
-
-				case 'STOPS':
-					parseTags(key, value);
-
-				case 'NOTES':
-					var content:Array<String> = value.split('     ');
-
-					var type:String = content[1];
-					type = type.substr(0, type.length - 1);
-
-					var stepper:String = content[2];
-					stepper = stepper.substr(0, stepper.length - 1);
-
-					var difficulty:String = content[3];
-					difficulty = difficulty.substr(0, difficulty.length - 1);
-
-					var rating:Int = Std.parseInt(content[4]);
-
-					var chart:StepManiaChart = {
-						type: type,
-						difficulty: difficulty,
-						stepper: stepper,
-						rating: rating
-					};
-					parseNotes(value, chart);
-
-					NOTES.set(difficulty, chart);
+				// don't remember how these work so they're going unused for now
+				case 'BGCHANGES', 'FGCHANGES':
 			}
 		}
 
-		parseBPMs();
+		parseTimingData();
+		for (chart in rawNotes) {
+			var content:Array<String> = chart.split('     ');
+
+			var type:String = content[1];
+			type = type.substr(0, type.length - 1);
+
+			var stepper:String = content[2];
+			stepper = stepper.substr(0, stepper.length - 1);
+
+			var difficulty:String = content[3];
+			difficulty = difficulty.substr(0, difficulty.length - 1);
+
+			var rating:Int = Std.parseInt(content[4]);
+
+			var keyCount:Int = switch type {
+				default: 4;
+				case 'dance-double': 8;
+			}
+
+			NOTES.set(difficulty, {
+				type: type,
+				difficulty: difficulty,
+				stepper: stepper,
+				rating: rating,
+				notes: parseNotes(chart, keyCount)
+			});
+		}
+		rawNotes.resize(0);
+		rawNotes = null;
 
 		Sys.println('Title: $TITLE');
 		Sys.println('Offset: ${OFFSET * 1000}ms');
@@ -185,7 +153,9 @@ class StepMania {
 			Sys.println('Time: ' + Std.int(change.time) + 'ms | Beat: ' + change.beat + ' | Tempo: ' + change.tempo);
 		}
 		Sys.println(']');
+
 		Sys.println('');
+
 		Sys.println('Stops: [');
 		for (stop in STOPS) {
 			Sys.println('Time: ' + Std.int(stop.time) + 'ms | Beat: ' + stop.beat + ' | Duration: ' + (stop.duration * 1000) + 'ms');
@@ -257,7 +227,7 @@ class StepMania {
 		tags.set(name, result);
 	}
 
-	function parseBPMs() {
+	function parseTimingData() {
 		var bpms:Array<StepManiaBeatValuePair> = tags['BPMS'];
 		var stops:Array<StepManiaBeatValuePair> = tags['STOPS'] ?? [];
 
@@ -301,13 +271,8 @@ class StepMania {
 		}
 	}
 
-	function parseNotes(content:String, chart:StepManiaChart) {
-		var keyCount:Int = switch chart.type {
-			default: 4;
-			case 'dance-double': 8;
-		}
-
-		var noteCount:Int = 0;
+	function parseNotes(content:String, keyCount:Int):Array<StepManiaNote> {
+		var notes:Array<StepManiaNote> = [];
 		
 		var rawNotes:String = content.substr(content.lastIndexOf(':') + 1, content.length).trim();
 
@@ -316,7 +281,6 @@ class StepMania {
 		var length:Float = 0.0;
 
 		for (measure in rawNotes.split(',')) {
-
 			var snap:Int = Std.int(measure.length / keyCount);
 			trace(snap);
 			var lane:Int = 0;
@@ -327,14 +291,14 @@ class StepMania {
 
 					// taps
 					case '1':
-						chart.notes.push({
+						notes.push({
 							time: time,
 							lane: lane
 						});
 
 					// hold head
 					case '2':
-						chart.notes.push({
+						notes.push({
 							time: time,
 							lane: lane,
 							type: 'Hold',
@@ -343,7 +307,7 @@ class StepMania {
 
 					// roll head
 					case '4':
-						chart.notes.push({
+						notes.push({
 							time: time,
 							lane: lane,
 							type: 'Roll',
@@ -355,7 +319,7 @@ class StepMania {
 
 					// mine
 					case 'M':
-						chart.notes.push({
+						notes.push({
 							time: time,
 							lane: lane,
 							type: 'Mine'
@@ -363,7 +327,7 @@ class StepMania {
 
 					// fake
 					case 'F':
-						chart.notes.push({
+						notes.push({
 							time: time,
 							lane: lane,
 							type: 'Fake'
@@ -374,5 +338,7 @@ class StepMania {
 				if (lane >= keyCount) lane = 0; // we're on a new row so reset the lane count
 			}
 		}
+
+		return notes;
 	}
 }
