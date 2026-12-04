@@ -85,7 +85,7 @@ class StepMania {
 		var content:String = text.split("\n").map((line) -> return regex.replace(line, "").rtrim()).join('');
 
 		var rawNotes:Array<String> = [];
-		
+
 		// because Reflect.hasField() doesn't work for some reason
 		var fields = Reflect.fields(this);
 
@@ -114,6 +114,7 @@ class StepMania {
 		}
 
 		parseTimingData();
+
 		for (chart in rawNotes) {
 			var content:Array<String> = chart.split('     ');
 
@@ -271,21 +272,33 @@ class StepMania {
 		}
 	}
 
+	function beatToTime(beat:Float):Float {
+		var change:StepManiaBPMChange = BPMS[0];
+
+        for (point in BPMS) {
+            if (beat < point.beat) break;
+            change = point;
+        }
+
+		return change.time + (beat - change.beat) * (60000 / change.tempo);
+	}
+
 	function parseNotes(content:String, keyCount:Int):Array<StepManiaNote> {
 		var notes:Array<StepManiaNote> = [];
 		
 		var rawNotes:String = content.substr(content.lastIndexOf(':') + 1, content.length).trim();
 
-		var time:Float = 0.0;
-		var crotchet:Float = 0.0;
+		var beat:Float = 0.0;
+		var crotchet:Float = 60000 / BPMS[0].tempo;
 		var length:Float = 0.0;
 
 		for (measure in rawNotes.split(',')) {
+			Sys.println('new measure');
 			var snap:Int = Std.int(measure.length / keyCount);
-			trace(snap);
 			var lane:Int = 0;
 			
 			for (code in measure) {
+				var time:Float = beatToTime(beat);
 				switch String.fromCharCode(code) {
 					default:
 
@@ -335,7 +348,14 @@ class StepMania {
 				}
 
 				lane++;
-				if (lane >= keyCount) lane = 0; // we're on a new row so reset the lane count
+				if (lane >= keyCount) {
+					lane = 0; // we're on a new row so reset the lane count
+
+					Sys.println('time for this row: ' + time + 'ms');
+					Sys.println('beat for this row: ' + beat);
+
+					beat += 4 / snap;
+				}
 			}
 		}
 
