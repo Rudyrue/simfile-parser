@@ -293,10 +293,11 @@ class StepMania {
 		var length:Float = 0.0;
 
 		for (measure in rawNotes.split(',')) {
-			Sys.println('new measure');
 			var snap:Int = Std.int(measure.length / keyCount);
 			var lane:Int = 0;
 			
+			Sys.println('new measure, $snap rows');
+
 			for (code in measure) {
 				var time:Float = beatToTime(beat);
 				switch String.fromCharCode(code) {
@@ -352,7 +353,6 @@ class StepMania {
 					lane = 0; // we're on a new row so reset the lane count
 
 					Sys.println('time for this row: ' + time + 'ms');
-					Sys.println('beat for this row: ' + beat);
 
 					beat += 4 / snap;
 				}
