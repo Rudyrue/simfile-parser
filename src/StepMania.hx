@@ -76,6 +76,8 @@ class StepMania {
 	public var STOPS:Array<StepManiaStop> = [];
 	public var NOTES:Map<String, StepManiaChart> = [];
 
+	var beatToTime:(Float) -> Float;
+
 	public function load(path:String) {
 		//if (!FileSystem.exists(path)) return;
 
@@ -113,7 +115,7 @@ class StepMania {
 			}
 		}
 
-		parseTimingData();
+		beatToTime = parseTimingData();
 
 		for (chart in rawNotes) {
 			var content:Array<String> = chart.split('     ');
@@ -228,26 +230,31 @@ class StepMania {
 		tags.set(name, result);
 	}
 
+	// credits to rappergf for like
+	//
+	// this entire function
+	// :sob:
+	// mainly because of stops
 	function parseTimingData() {
 		var bpms:Array<StepManiaBeatValuePair> = tags['BPMS'];
 		var stops:Array<StepManiaBeatValuePair> = tags['STOPS'] ?? [];
 
-		// sorry rapper (im lazy)
-		var events:Array<{beat:Float, isStop:Bool, value:Float}> = [];
+		var events:Array<{time:Float, beat:Float, isStop:Bool, value:Float}> = [];
 
 		for (p in bpms) {
-			events.push({beat: p.beat, isStop: false, value: p.value});
+			events.push({time: 0, beat: p.beat, isStop: false, value: p.value});
 		}
 
 		for (p in stops) {
-			events.push({beat: p.beat, isStop: true, value: p.value});
+			events.push({time: 0, beat: p.beat, isStop: true, value: p.value * 1000});
 		}
 
 		events.sort((a, b) -> a.beat < b.beat ? -1 : (a.beat > b.beat ? 1 : (a.isStop ? 1 : -1)));
 
 		var time:Float = 0.0;
 		var lastBeat:Float = 0.0;
-		var crotchet:Float = 60000 / bpms[0].value;
+		var tempo:Float = bpms[0].value;
+		var crotchet:Float = 60000 / tempo;
 		for (i => change in events) {
 			time += (change.beat - lastBeat) * crotchet;
 			lastBeat = change.beat;
@@ -259,28 +266,40 @@ class StepMania {
 					duration: change.value
 				});
 
-				time += change.value * 1000;
+				change.time = time;
+				time += change.value;
 			} else {
 				crotchet = 60000 / change.value;
+				tempo = change.value;
 
 				BPMS.push({
 					time: time,
 					beat: change.beat,
-					tempo: change.value
+					tempo: tempo
 				});
+
+				change.time = time;
 			}
 		}
-	}
 
-	function beatToTime(beat:Float):Float {
-		var change:StepManiaBPMChange = BPMS[0];
+		return function(beat:Float):Float {
+			var event = events[0];
+			var skippedTime:Float = 0.0;
 
-        for (point in BPMS) {
-            if (beat < point.beat) break;
-            change = point;
-        }
+			for (possibleEvent in events) {
+				if (possibleEvent.isStop) {
+					skippedTime += possibleEvent.value;
+					continue;
+				}
 
-		return change.time + (beat - change.beat) * (60000 / change.tempo);
+				if (beat < possibleEvent.beat)
+					break;
+
+				event = possibleEvent;
+			}
+
+			return event.time + (beat - event.beat) * (60000 / event.value);
+		};
 	}
 
 	function parseNotes(content:String, keyCount:Int):Array<StepManiaNote> {
