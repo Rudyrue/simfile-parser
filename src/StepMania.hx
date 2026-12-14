@@ -339,6 +339,8 @@ class StepMania {
 		var crotchet:Float = 60000 / BPMS[0].tempo;
 		var length:Float = 0.0;
 
+		var curHolds:Array<StepManiaNote> = [for (i in 0 ... keyCount) null];
+
 		for (measure in rawNotes.split(',')) {
 			var snap:Int = Std.int(measure.length / keyCount);
 			var lane:Int = 0;
@@ -357,32 +359,32 @@ class StepMania {
 							lane: lane
 						});
 
-						Sys.println('time for this tap note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
-
 					// hold head
 					case '2':
-						notes.push({
+						var hold:StepManiaNote = {
 							time: time,
 							lane: lane,
 							type: 'Hold',
-							length: length
-						});
-
-						Sys.println('time for this hold note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
+						};
+						notes.push(hold);
+						curHolds[lane] = hold;
 
 					// roll head
 					case '4':
-						notes.push({
+						var roll:StepManiaNote = {
 							time: time,
 							lane: lane,
 							type: 'Roll',
-							length: length
-						});
-
-						Sys.println('time for this roll note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
+						};
+						notes.push(roll);
+						curHolds[lane] = roll;
 
 					// hold/roll end
 					case '3':
+						var hold:StepManiaNote = curHolds[lane];
+						hold.length = time - hold.time;
+
+						curHolds[lane] = null;
 
 					// mine
 					case 'M':
