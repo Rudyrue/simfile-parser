@@ -117,7 +117,7 @@ class StepMania {
 				case 'SAMPLESTART': SAMPLESTART = Std.parseFloat(value);
 				case 'SAMPLELENGTH': SAMPLELENGTH = Std.parseFloat(value);
 				case 'SELECTABLE': SELECTABLE = value == 'YES';
-				case 'OFFSET': OFFSET = Std.parseFloat(value);
+				case 'OFFSET': OFFSET = Std.parseFloat(value) * 1000;
 				case 'BPMS', 'STOPS': parseTags(key, value);
 				case 'NOTES': rawNotes.push(value);
 
@@ -159,7 +159,7 @@ class StepMania {
 		rawNotes = null;
 
 		Sys.println('Title: $TITLE');
-		Sys.println('Offset: ${OFFSET * 1000}ms');
+		Sys.println('Offset: ${OFFSET}ms');
 		Sys.println('Selectable: $SELECTABLE');
 
 		Sys.println('Tempo Changes: [');
@@ -225,7 +225,23 @@ class StepMania {
 	function parseTags(name:String, listStr:String) {
 		var result:Array<StepManiaBeatValuePair> = [];
 		var list:Array<String> = listStr.split(',');
-	
+
+		// ok so
+		// for some fucking reason
+		// String.split() fucking sucks in haxe
+		// and if the string you're splitting doesn't actually contain
+		// that set of characters
+		// it'll make a "blank" array
+		// that actually has 1 member in it
+		//
+		// so for files with no stops that immediately fucks them over
+		// because that "blank" member gets parsed as an actual stop
+		// causing both the duration and time of the stop to be NaN
+		// haxe kindly go fuck yourself
+		if (list.length == 1 && list[0].length == 0) {
+			list.resize(0);
+		}
+
 		for (obj in list) {
 			var split:Array<String> = obj.split('=');
 			var beat:Float = Std.parseFloat(split[0]);
@@ -344,8 +360,6 @@ class StepMania {
 		for (measure in rawNotes.split(',')) {
 			var snap:Int = Std.int(measure.length / keyCount);
 			var lane:Int = 0;
-			
-			Sys.println('new measure, $snap rows');
 
 			for (code in measure) {
 				var time:Float = beatToTime(beat);
