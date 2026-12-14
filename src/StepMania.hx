@@ -100,7 +100,10 @@ class StepMania {
 		var fields = Reflect.fields(this);
 
 		for (line in content.split(';')) {
-			if (line.startsWith('//')) continue;
+			if (line.startsWith('//')) {
+				trace('found comment skipping');
+				continue;
+			}
 
 			var key:String = line.substring(1, line.indexOf(':'));
 			var value:String = line.substring(key.length + 2, line.length);
@@ -169,7 +172,7 @@ class StepMania {
 
 		Sys.println('Stops: [');
 		for (stop in STOPS) {
-			Sys.println('Time: ' + Std.int(stop.time) + 'ms | Beat: ' + stop.beat + ' | Duration: ' + (stop.duration * 1000) + 'ms');
+			Sys.println('Time: ' + Std.int(stop.time) + 'ms | Beat: ' + stop.beat + ' | Duration: ' + stop.duration + 'ms');
 		}
 		Sys.println(']');
 		Sys.println('');
@@ -295,57 +298,34 @@ class StepMania {
 			}
 		}
 
-		for (event in events) {
-			if (event.isStop) {
-				Sys.println('StepMania Stop');
-				Sys.println('Time: ' + event.time + 'ms');
-				Sys.println('Beat: ' + event.beat);
-				Sys.println('');
-			} else {
-				Sys.println('StepMania Tempo Change');
-				Sys.println('Time: ' + event.time + 'ms');
-				Sys.println('Beat: ' + event.beat);
-				Sys.println('');
-			}
-		}
-
 		// schizo ass math i swear
 		return function(beat:Float):Float {
 			var event = events[0];
-			var tempo:Float = bpms[0].value;
+			var tempo:Float = BPMS[0].tempo;
 
 			for (nextEvent in events) {
-				// we found an event that's directly at this row,
-				// just take it and be done
-				//
-				// ps
-				// i fucking hate floating point imprecision
-				if (equal(beat, nextEvent.beat)) {
-					event = nextEvent;
-					break;
-				}
-
-				// this event is ahead of where we're currently at,
-				// so just be done with the search
+				// this is now the next iteration,
+				// double check that this new event isn't past the 
+				// beat we're checking for
 				if (nextEvent.beat > beat) break;
 
-				// we're probably a little bit ahead of the intial event, so
-				// just keep going like usual
+				// this could be the next event to use, so
+				// set it just in case
 				event = nextEvent;
 
-				// if this event is a bpm change,
-				// keep the tempo for later
-				if (!event.isStop) tempo = event.value;
+				// the next event could be a stop, so cache the tempo
+				// just in case
+				if (!nextEvent.isStop) tempo = nextEvent.value;
 			}
 
 			var crotchet:Float = 60000 / tempo;
 			var skippedTime:Float = 0.0;
-			if (event.isStop && !equal(beat, event.beat)) {
+
+			if (event.isStop && event.beat < beat) {
 				skippedTime = event.value;
 			}
 
 			return event.time + ((beat - event.beat) * crotchet) + skippedTime;
-			//return 0;
 		};
 	}
 
@@ -376,7 +356,7 @@ class StepMania {
 							lane: lane
 						});
 
-						Sys.println('time for this note: ' + time + 'ms');
+						Sys.println('time for this tap note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
 
 					// hold head
 					case '2':
@@ -387,6 +367,8 @@ class StepMania {
 							length: length
 						});
 
+						Sys.println('time for this hold note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
+
 					// roll head
 					case '4':
 						notes.push({
@@ -395,6 +377,8 @@ class StepMania {
 							type: 'Roll',
 							length: length
 						});
+
+						Sys.println('time for this roll note: ' + Std.int(time - (OFFSET * 1000)) + 'ms');
 
 					// hold/roll end
 					case '3':
