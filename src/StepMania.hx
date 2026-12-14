@@ -321,7 +321,7 @@ class StepMania {
 			var crotchet:Float = 60000 / tempo;
 			var skippedTime:Float = 0.0;
 
-			if (event.isStop && event.beat < beat) {
+			if (event.isStop && !equal(beat, event.beat)) {
 				skippedTime = event.value;
 			}
 
